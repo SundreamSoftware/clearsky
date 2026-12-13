@@ -7,7 +7,8 @@ const UNIT_MAP: Record<string, string> = {
   NO2: 'µg/m³',
   O3: 'µg/m³',
   SO2: 'µg/m³',
-  CO: 'mg/m³',
+  // GIOŚ's API returns CO in µg/m³, just like the other concentrations.
+  CO: 'µg/m³',
 };
 
 export function resolveUnit(paramCode: string): string {
