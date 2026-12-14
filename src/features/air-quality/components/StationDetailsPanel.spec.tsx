@@ -1,8 +1,32 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { Station } from '@/features/air-quality/model/station.types';
 import type { Sensor } from '@/features/air-quality/model/sensor.types';
+import { mapMeasurementsDto } from '../utils/measurementMapper';
+import { mapSensorDto } from '../utils/sensorMapper';
 import { StationDetailsPanel } from './StationDetailsPanel';
+
+vi.mock('recharts', async () => {
+  const { createContext, useContext } = await import('react');
+  const ChartValues = createContext<{ value: number }[]>([]);
+
+  // Render the actual tooltip formatter's output for the chart's first point.
+  return {
+    ResponsiveContainer: ({ children }: { children: ReactNode }) => children,
+    AreaChart: ({ children, data }: { children: ReactNode; data: { value: number }[] }) => (
+      <ChartValues.Provider value={data}>{children}</ChartValues.Provider>
+    ),
+    Area: () => null,
+    XAxis: () => null,
+    YAxis: () => null,
+    CartesianGrid: () => null,
+    Tooltip: ({ formatter }: { formatter: (value: number) => [string, string] }) => {
+      const [point] = useContext(ChartValues);
+      return point ? <span>{formatter(point.value)[0]}</span> : null;
+    },
+  };
+});
 
 vi.mock('@/features/air-quality/hooks/useAirQualityIndex', () => ({
   useAirQualityIndex: vi.fn(),
@@ -183,6 +207,46 @@ describe('StationDetailsPanel', () => {
     );
 
     expect(screen.getAllByTestId('pollutant-card')).toHaveLength(2);
+  });
+
+  it('shows the unconverted GIOŚ CO concentration in µg/m³ on the card and chart', () => {
+    const sensor = mapSensorDto({
+      'Identyfikator stanowiska': 103,
+      'Identyfikator stacji': 1,
+      'Wskaźnik': 'tlenek węgla',
+      'Wskaźnik - kod': 'CO',
+      'Wskaźnik - wzór': 'CO',
+      'Id wskaźnika': 8,
+    });
+    const data = mapMeasurementsDto(
+      { 'Lista danych pomiarowych': [{ Data: new Date().toISOString(), Wartość: 321 }] },
+      sensor.id,
+      sensor.parameterCode,
+    );
+    mockUseStationSensors.mockReturnValue({
+      data: [sensor],
+      isLoading: false,
+      error: null,
+    } as unknown as ReturnType<typeof useStationSensors>);
+    mockUseSensorMeasurements.mockReturnValue({
+      data,
+      isLoading: false,
+      error: null,
+    } as unknown as ReturnType<typeof useSensorMeasurements>);
+
+    render(
+      <StationDetailsPanel
+        station={mockStation}
+        selectedSensorId={sensor.id}
+        onSensorSelect={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    const card = screen.getByRole('button', { name: /tlenek węgla/i });
+    expect(within(card).getByText('321.00 µg/m³')).toBeVisible();
+    const chart = screen.getByLabelText('Wykres pomiarów CO');
+    expect(within(chart).getByText('321 µg/m³')).toBeVisible();
   });
 
   it('calls onClose when close button clicked', () => {

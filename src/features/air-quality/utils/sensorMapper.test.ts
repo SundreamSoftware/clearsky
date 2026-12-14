@@ -20,7 +20,7 @@ describe('mapSensorDto', () => {
 
   it('resolves unit from paramCode', () => {
     expect(resolveUnit('PM2.5')).toBe('µg/m³');
-    expect(resolveUnit('CO')).toBe('mg/m³');
+    expect(resolveUnit('CO')).toBe('µg/m³');
   });
 
   it('falls back to empty string for unknown paramCode', () => {
